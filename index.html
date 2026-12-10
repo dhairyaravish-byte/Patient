@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aarya Hospital – Patient Contact</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--tx:#14201b;--mu:#5d6b64;--ac:#128c5a;--acx:#fff;--bd:#dbe3df;--er:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#101613;--card:#18211d;--tx:#e8efeb;--mu:#9aa8a1;--ac:#3ec28a;--acx:#06150e;--bd:#2a362f;--er:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.35rem;margin:8px 0 2px}
+.sub{color:var(--mu);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input,textarea{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+textarea{min-height:120px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;background:var(--ac);color:var(--acx);cursor:pointer;margin-top:14px;margin-right:8px}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;color:var(--mu);font-size:.9rem}
+.chk input{width:auto;margin-top:4px}
+.msg{margin-top:12px;font-weight:600}.err{color:var(--er)}
+.out{word-break:break-all;font-size:.85rem;color:var(--mu);margin-top:10px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+
+<!-- PATIENT FORM (opens when link has ?d=) -->
+<section id="patient" class="hide">
+  <h1>Aarya Women’s &amp; Children’s Hospital</h1>
+  <p class="sub">Dr. Dhairya Gandhi · Please share your details</p>
+  <div class="card">
+    <label for="name">Your name</label>
+    <input id="name" autocomplete="name" placeholder="Parent / patient name">
+    <label for="phone">WhatsApp number</label>
+    <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number">
+    <div class="chk"><input type="checkbox" id="ok"><label for="ok" style="font-weight:400;margin:0">I agree to receive a WhatsApp message from the hospital about my visit.</label></div>
+    <button id="submit">Submit</button>
+    <div id="pmsg" class="msg"></div>
+  </div>
+</section>
+
+<!-- DOCTOR SETUP (opens when no ?d=) -->
+<section id="setup" class="hide">
+  <h1>Create patient link</h1>
+  <p class="sub">Fill once, then share the link with patients.</p>
+  <div class="card">
+    <label for="dn">Your WhatsApp number</label>
+    <input id="dn" type="tel" inputmode="tel" placeholder="10-digit mobile number">
+    <label for="su">Google Apps Script URL (optional)</label>
+    <input id="su" type="url" placeholder="https://script.google.com/macros/s/…/exec">
+    <label for="rl">Review link (Google / Practo)</label>
+    <input id="rl" type="url" placeholder="https://g.page/r/…">
+    <label for="tp">Message to patient</label>
+    <textarea id="tp">Hello {name}, thank you for visiting Dr. Dhairya Gandhi at Aarya Women’s &amp; Children’s Hospital. We hope your little one is doing well. If you were happy with your care, please share a quick review: {link}
+Thank you 🙏</textarea>
+    <p class="sub" style="margin:6px 0 0;font-size:.85rem">{name} and {link} are filled in automatically.</p>
+    <button id="gen">Create link</button>
+    <div id="res" class="hide">
+      <div id="url" class="out"></div>
+      <button id="copy">Copy link</button><button id="share" class="sec">Share on WhatsApp</button>
+    </div>
+    <div id="smsg" class="msg"></div>
+  </div>
+</section>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+function norm(p){let d=String(p).replace(/\D/g,"");if(d.length===11&&d[0]==="0")d=d.slice(1);if(d.length===10)d="91"+d;return d.length>=11&&d.length<=15?d:null;}
+function msg(el,t,bad){el.textContent=t;el.className="msg"+(bad?" err":"");}
+
+if (q.get("d") || q.get("s")) {
+  $("patient").classList.remove("hide");
+  $("setup").remove();
+  const doc = q.get("d") ? norm(q.get("d")) : null;
+  const tpl = q.get("t") || "Hello {name}, thank you for visiting Dr. Dhairya Gandhi at Aarya Women’s & Children’s Hospital. If you were happy with your care, please share a quick review: {link}";
+  const link = q.get("r") || "";
+  $("submit").onclick = () => {
+    const name = $("name").value.trim(), ph = norm($("phone").value), pm = $("pmsg");
+    if (!name) return msg(pm,"Please enter your name.",true);
+    if (!ph) return msg(pm,"Please enter a valid phone number.",true);
+    if (!$("ok").checked) return msg(pm,"Please tick the consent box.",true);
+    const su = q.get("s");
+    if (su) {
+      $("submit").disabled = true;
+      fetch(su, {method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain"}, body:JSON.stringify({name:name, phone:ph})})
+        .then(() => { $("name").value=""; $("phone").value=""; $("ok").checked=false; msg(pm,"Thank you! Your details have been received."); $("submit").disabled=false; })
+        .catch(() => { msg(pm,"Could not submit. Please try again.",true); $("submit").disabled=false; });
+      return;
+    }
+    const patientText = tpl.split("{name}").join(name).split("{link}").join(link);
+    const tap = "https://wa.me/" + ph + "?text=" + encodeURIComponent(patientText);
+    const note = "New patient\nName: " + name + "\nPhone: +" + ph + "\n\nTap to send review message:\n" + tap;
+    msg(pm,"Opening WhatsApp… please press Send to share your details.");
+    location.href = "https://wa.me/" + doc + "?text=" + encodeURIComponent(note);
+  };
+} else {
+  $("setup").classList.remove("hide");
+  $("gen").onclick = () => {
+    const d = norm($("dn").value), su = $("su").value.trim();
+    if (!d && !su) return msg($("smsg"),"Enter a valid WhatsApp number or the Apps Script URL.",true);
+    const u = new URL(location.href.split("?")[0].split("#")[0]);
+    if (d) u.searchParams.set("d", d);
+    if (su) u.searchParams.set("s", su);
+    if ($("rl").value.trim()) u.searchParams.set("r", $("rl").value.trim());
+    u.searchParams.set("t", $("tp").value);
+    $("url").textContent = u.href; $("res").classList.remove("hide"); msg($("smsg"),"");
+    $("copy").onclick = async () => { try { await navigator.clipboard.writeText(u.href); msg($("smsg"),"Copied."); } catch(e){ msg($("smsg"),"Press and hold the link to copy.",true); } };
+    $("share").onclick = () => { location.href = "https://wa.me/?text=" + encodeURIComponent(u.href); };
+  };
+}
+</script>
+</body>
+</html>
